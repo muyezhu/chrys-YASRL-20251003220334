@@ -75,6 +75,21 @@ class VectorStoreManager:
             raise IndexingError(f"Failed to connect to PostgreSQL: {e}") from e
         return self._connection
 
+    def test_connection(self) -> None:
+        """Validate that the PostgreSQL database is reachable."""
+
+        temp_connection: Optional[connection] = None
+        try:
+            temp_connection = psycopg2.connect(self.postgres_uri)
+            with temp_connection.cursor() as cursor:
+                cursor.execute("SELECT 1;")
+        except psycopg2.Error as e:
+            logger.error(f"Failed to connect to PostgreSQL: {e}")
+            raise IndexingError(f"Failed to connect to PostgreSQL: {e}") from e
+        finally:
+            if temp_connection is not None:
+                temp_connection.close()
+
     def setup_schema(self):
         """
         Creates the required tables and indexes in the database.
@@ -174,3 +189,16 @@ class VectorStoreManager:
             conn.rollback()
             logger.error(f"Failed to delete document: {e}")
             raise IndexingError(f"Failed to delete document: {e}") from e
+
+    def close(self) -> None:
+        """Close any open database connections and release the vector store."""
+
+        if self._connection is not None:
+            try:
+                if not self._connection.closed:
+                    self._connection.close()
+            finally:
+                self._connection = None
+
+        # Clear cached vector store so future operations re-initialize it
+        self._vector_store = None
